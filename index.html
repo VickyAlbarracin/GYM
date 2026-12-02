@@ -171,6 +171,8 @@ function dmy(iso){var p=String(iso).split('-');return p.length===3?(+p[2])+'/'+(
 function dmyFull(iso){var p=String(iso).split('-');return p.length===3?(+p[2])+'/'+(+p[1])+'/'+p[0].slice(2):iso;}
 function newId(){return 'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
 function roundTo(v,step){return Math.round(v/step)*step;}
+/* Mancuernas disponibles: 1 a 10 de a 1 kg; desde 10, de a 2 kg. Discos: 1,25 kg (barra: pasos de 2,5). */
+function snapDb(v){if(v<=10) return Math.max(1,Math.round(v)); return 10+Math.round((v-10)/2)*2;}
 
 /* ================= rutina original (con tus correcciones) ================= */
 var SQ='Sentadilla', BP='Press de banca', BPP='Press de banca con pausa 3s',
@@ -415,7 +417,7 @@ function learnedFor(e,curDate){
     if(t.t==='RIR'&&t.v!=null) rir=t.v;
     else if(t.t==='RPE'&&t.v!=null) rir=10-t.v;
     else return 0;
-    var kg=roundTo(e1/(1+(t.reps+rir)/30),step);
+    var raw=e1/(1+(t.reps+rir)/30), kg=/mancuerna|estocada/i.test(e.name)?snapDb(raw):(/hip thrust/i.test(e.name)?roundTo(raw,1.25):(/polea|camilla|pulldown|remo|extensi|curl femoral|isquio|prensa|m[aá]quina|jal[oó]n|pec/i.test(e.name)?roundTo(raw,5):roundTo(raw,step)));
     return kg>0?kg:0;
   });
   return {kgs:kgs,n:est.length};
