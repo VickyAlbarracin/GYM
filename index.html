@@ -82,6 +82,7 @@ button.chip{border:0;font-family:inherit}
 .set .tg span{display:block;font-size:12px;color:var(--muted);margin-top:2px}
 .in{width:100%;height:42px;border:1px solid var(--line);border-radius:10px;background:#fff;text-align:center;font:inherit;font-size:16px;font-weight:650;color:var(--ink);padding:0 4px;outline:none}
 .in::placeholder{color:#b9b9b4;font-weight:500}
+.in.rp::placeholder{color:#7d7d78}
 .in:focus{border-color:var(--ink)}
 .in.auto{color:#8d8d88}
 .chk{width:38px;height:38px;border-radius:19px;border:1.5px solid var(--line);background:#fff;display:flex;align-items:center;justify-content:center;padding:0}
@@ -105,6 +106,11 @@ input.in.left{text-align:left;padding:0 12px;font-weight:500}
 .stat b{display:block;font-size:20px;font-weight:800;letter-spacing:-.03em;white-space:nowrap}
 .stat span{font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;font-weight:600}
 .chartbox{margin-bottom:22px}
+.seg{display:flex;gap:6px;overflow-x:auto;margin:0 -20px 14px;padding:0 20px;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.segb{flex:0 0 auto;border:1px solid var(--line);background:#fff;border-radius:17px;padding:8px 13px;font-weight:700;font-size:13px}
+.segb.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.ch .dt.ex{fill:#cfcfca;stroke:none}
 .chartbox .ct{font-size:14px;font-weight:700;margin-bottom:6px}
 svg.ch{width:100%;height:auto;display:block}
 .ch .gl{stroke:var(--line);stroke-width:1}
@@ -319,9 +325,11 @@ function exIndex(){
   return m;
 }
 function findEx(id){return exIndex()[id]||null;}
+function hasSetData(L){return !!L.skip||L.sets.some(function(s){return s.done||num(s.kg)>0||num(s.reps)>0;});}
 function getLog(id,n){
   var L=S.logs[id];
   if(!L) L={date:today(),sets:[],note:''};
+  else if(!L.dm&&!hasSetData(L)) L.date=today();
   while(L.sets.length<n) L.sets.push({kg:'',reps:'',done:false});
   return L;
 }
@@ -352,16 +360,17 @@ function sessionsOf(key){
   Object.keys(S.logs).forEach(function(id){
     var ref=idx[id]; if(!ref||slug(ref.e.name)!==key) return;
     var L=S.logs[id]; if(L.skip) return;
-    var sets=expandSets(ref.e.spec), maxKg=0,total=0,count=0,parts=[];
+    var sets=expandSets(ref.e.spec), maxKg=0,total=0,count=0,parts=[],e1=0,vol=0,kgs=[];
     L.sets.forEach(function(s,i){
       var kg=num(s.kg), reps=num(s.reps), tgt=sets[i]?sets[i].reps:0;
       if(!(s.done||kg>0||reps>0)) return;
-      var r=reps>0?reps:(s.done?tgt:0);
+      var r=reps>0?reps:((s.done||kg>0)?tgt:0);
       total+=r; count++; if(kg>maxKg) maxKg=kg;
+      if(kg>0){var ee=r<=1?kg:kg*(1+r/30); if(ee>e1) e1=ee; vol+=kg*r; kgs.push(kg);}
       parts.push((kg>0?fmt(kg):'–')+'×'+r);
     });
     if(!count) return;
-    out.push({id:id,date:L.date,wi:ref.wi,di:ref.di,maxKg:maxKg,total:total,name:ref.e.name,day:S.routine[ref.wi].d[ref.di].name,detail:parts.join('  ·  ')});
+    out.push({id:id,date:L.date,wi:ref.wi,di:ref.di,maxKg:maxKg,total:total,e1:e1,vol:vol,kgs:kgs,name:ref.e.name,day:S.routine[ref.wi].d[ref.di].name,detail:parts.join('  ·  ')});
   });
   out.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:(a.wi-b.wi)||(a.di-b.di);});
   return out;
@@ -378,7 +387,7 @@ function sessionE1rm(id){
   var sets=expandSets(ref.e.spec), vals=[];
   L.sets.forEach(function(s,i){
     var t=sets[i], kg=num(s.kg), reps=num(s.reps);
-    if(!t||t.sec||!(kg>0)||!(s.done||reps>0)) return;
+    if(!t||t.sec||!(kg>0)) return;
     var rir;
     if(t.t==='RIR'&&t.v!=null) rir=t.v;
     else if(t.t==='RPE'&&t.v!=null) rir=10-t.v;
@@ -418,6 +427,7 @@ function lineChart(pts,opt){
   opt=opt||{};
   var W=320,H=190,pl=34,pr=14,pt=24,pb=26;
   var ys=pts.map(function(p){return p.y;});
+  if(opt.extra) opt.extra.forEach(function(a){a.forEach(function(v){ys.push(v);});});
   var min=Math.min.apply(null,ys), max=Math.max.apply(null,ys);
   if(min===max){min-=1;max+=1;}
   var padv=(max-min)*.18; min-=padv; max+=padv;
@@ -435,6 +445,7 @@ function lineChart(pts,opt){
   if(opt.hi==='max'){var best=-Infinity;pts.forEach(function(p,i){if(p.y>=best){best=p.y;hiIdx=i;}});}
   else if(opt.hi==='last'){hiIdx=n-1;}
   var small=n<=24, dots='',vals='';
+  if(opt.extra) opt.extra.forEach(function(arr,i){arr.forEach(function(v){dots+='<circle class="dt ex" cx="'+X(i).toFixed(1)+'" cy="'+Y(v).toFixed(1)+'" r="2.8"/>';});});
   pts.forEach(function(p,i){
     var x=X(i),y=Y(p.y);
     dots+='<circle class="dt'+(i===hiIdx?' hi':'')+'" cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="'+(small?3.6:2.4)+'"/>';
@@ -479,21 +490,33 @@ function chartsCore(e){
   var h=sessionsOf(nk(e));
   if(!h.length) return '<div class="empty">Todavía no hay registros de este ejercicio. Cargá tus series y acá vas a ver cómo evoluciona.</div>';
   var hasKg=h.some(function(x){return x.maxKg>0;});
-  var main=hasKg?h.map(function(x){return x.maxKg;}):h.map(function(x){return x.total;});
-  var unit=hasKg?' kg':(timeBased?' s':' reps');
+  var mode=hasKg?(S.ui.chart||'e1'):'reps';
+  if(['e1','kg','vol','reps'].indexOf(mode)<0) mode='e1';
+  var cfgs={
+    e1:{t:'Fuerza estimada por sesión (kg)',v:function(x){return +x.e1.toFixed(1);},unit:' kg',
+        note:'Convierte el peso y las reps de tu mejor serie en un 1RM estimado. Así podés comparar sesiones aunque cambies el peso, las series o las reps.'},
+    kg:{t:'Peso por serie (kg)',v:function(x){return x.maxKg;},unit:' kg',
+        note:'La línea es tu serie más pesada de cada sesión. Los puntos grises son el resto de las series.'},
+    vol:{t:'Volumen por sesión (kg × reps)',v:function(x){return Math.round(x.vol);},unit:'',
+        note:'Suma de peso × reps de todas las series. Sube si hacés más series, más reps o más peso.'},
+    reps:{t:timeBased?'Segundos totales por sesión':'Reps totales por sesión',v:function(x){return x.total;},unit:timeBased?' s':' reps',note:''}
+  };
+  var cfg=cfgs[mode];
+  var main=h.map(cfg.v);
   var first=main[0], last=main[main.length-1], best=Math.max.apply(null,main), diff=last-first;
-  var html='<div class="stats">'+
-    '<div class="stat"><b>'+fmt(best)+'</b><span>Mejor'+unit+'</span></div>'+
-    '<div class="stat"><b>'+fmt(last)+'</b><span>Última</span></div>'+
-    '<div class="stat"><b>'+(diff>0?'+':'')+fmt(diff)+'</b><span>Evolución</span></div></div>';
   var labels=h.map(function(x){return x.day.slice(0,3)+' '+dmy(x.date);});
-  if(hasKg){
-    html+='<div class="chartbox"><div class="ct">Peso máximo por sesión (kg)</div>'+
-      lineChart(h.map(function(x,i){return {x:labels[i],y:x.maxKg};}),{hi:'max'})+'</div>';
-  }
-  html+='<div class="chartbox"><div class="ct">'+(timeBased?'Segundos totales por sesión':'Reps totales por sesión')+'</div>'+
-    lineChart(h.map(function(x,i){return {x:labels[i],y:x.total};}),{hi:'max'})+'</div>';
-  if(h.length<2) html+='<p class="fine">Con la segunda sesión empieza a dibujarse la línea. Se cuentan todas las veces que hacés el ejercicio con este nombre, aunque sea el mismo día de la semana o en la misma semana.</p>';
+  var tabs=hasKg?'<div class="seg">'+[['e1','Fuerza est.'],['kg','Peso'],['vol','Volumen'],['reps','Reps']].map(function(m){
+    return '<button class="segb'+(m[0]===mode?' on':'')+'" data-act="chart-mode" data-m="'+m[0]+'">'+m[1]+'</button>';}).join('')+'</div>':'';
+  var extra=null;
+  if(mode==='kg') extra=h.map(function(x){var k=x.kgs.slice(),i=k.indexOf(x.maxKg);if(i>-1)k.splice(i,1);return k;});
+  var html=tabs+'<div class="stats">'+
+    '<div class="stat"><b>'+fmt(best)+'</b><span>Mejor'+cfg.unit+'</span></div>'+
+    '<div class="stat"><b>'+fmt(last)+'</b><span>Última</span></div>'+
+    '<div class="stat"><b>'+(diff>0?'+':'')+fmt(diff)+'</b><span>Evolución</span></div></div>'+
+    '<div class="chartbox"><div class="ct">'+cfg.t+'</div>'+
+    lineChart(h.map(function(x,i){return {x:labels[i],y:main[i]};}),{hi:'max',extra:extra})+'</div>';
+  if(cfg.note) html+='<p class="fine" style="margin-top:-8px">'+cfg.note+'</p>';
+  if(h.length<2) html+='<p class="fine">Con la segunda sesión empieza a dibujarse la línea.</p>';
   else html+='<p class="fine">Cada punto es una vez que hiciste el ejercicio con este nombre, en cualquier semana. Marca roja = mejor marca.</p>';
   return html;
 }
@@ -578,7 +601,7 @@ function vEx(){
       '<div class="n">'+(i+1)+'</div>'+
       '<div class="tg"><b>'+top+'</b><span>'+esc(sub.join(' · '))+'</span></div>'+
       '<input class="in'+(autoKg?' auto':'')+'" inputmode="decimal" data-f="kg" data-i="'+i+'" value="'+esc(sl.kg!==''?sl.kg:autoKg)+'" placeholder="'+kgPh+'" aria-label="Kg serie '+(i+1)+'">'+
-      '<input class="in" inputmode="numeric" data-f="reps" data-i="'+i+'" value="'+esc(sl.reps)+'" placeholder="'+s.reps+'" aria-label="'+(s.sec?'Segundos':'Reps')+' serie '+(i+1)+'">'+
+      '<input class="in rp" inputmode="numeric" data-f="reps" data-i="'+i+'" value="'+esc(sl.reps)+'" placeholder="'+s.reps+'" aria-label="'+(s.sec?'Segundos':'Reps')+' serie '+(i+1)+'">'+
       '<button class="chk'+(sl.done?' on':'')+'" data-act="chk" data-i="'+i+'" aria-label="Serie hecha">'+TICK+'</button></div>';
   }).join('');
   var isMax=sets.some(function(s){return s.t==='MAX';});
@@ -726,6 +749,7 @@ document.addEventListener('click',function(ev){
     sf.forEach(function(x,i){var g=suggest(rf.e,x)||(lf&&lf.kgs[i])||0; if(g>0&&!num(Lf.sets[i].kg)) Lf.sets[i].kg=fmt(g);});
     save();render();
   }
+  else if(a==='chart-mode'){S.ui.chart=t.dataset.m;save();refreshCharts();}
   else if(a==='skip'){var Ls=ensureLog(nav.id);Ls.skip=true;if(!Ls.skipReason)Ls.skipReason='';save();render();}
   else if(a==='unskip'){var Lu=ensureLog(nav.id);Lu.skip=false;delete Lu.skipReason;save();render();}
   else if(a==='skip-chip'){var Lc=ensureLog(nav.id);Lc.skipReason=t.dataset.v;save();render();}
@@ -768,7 +792,7 @@ document.addEventListener('input',function(ev){
   }else if(f==='note'){
     var L3=ensureLog(nav.id); L3.note=t.value; save();
   }else if(f==='date'){
-    if(t.value){var L4=ensureLog(nav.id); L4.date=t.value; save(); refreshCharts();}
+    if(t.value){var L4=ensureLog(nav.id); L4.date=t.value; L4.dm=true; save(); refreshCharts();}
   }else if(f==='orm'){
     var v=num(t.value); if(v>0) S.orm[t.dataset.k]=v; else delete S.orm[t.dataset.k]; save();
   }
