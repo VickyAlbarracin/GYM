@@ -357,6 +357,7 @@ function suggest(e,set){
   return 0;
 }
 function nk(e){return slug(e.name);}
+function wlabel(wi){var w=S.routine[wi]; if(w&&w.hid){var f=0; while(f<S.routine.length&&!S.routine[f].hid) f++; return 'Rutina anterior · S'+(wi-f+1);} return 'Semana '+(wi+1);}
 function sessionsOf(key){
   var idx=exIndex(), out=[];
   Object.keys(S.logs).forEach(function(id){
@@ -407,7 +408,11 @@ function learnedFor(e,curDate){
   var past=sessionsOf(nk(e)).filter(function(x){return x.id!==e.id&&x.date<=curDate;});
   var est=[];
   for(var i=past.length-1;i>=0&&est.length<3;i--){var v=sessionE1rm(past[i].id);if(v>0) est.push(v);}
-  if(est.length<2) return null;
+  var orm0=num(S.orm[nk(e)]), fromOrm=false;
+  if(est.length<2){
+    if(!(orm0>0)) return null;
+    fromOrm=true; est=est.length?[(est[0]+orm0)/2]:[orm0];
+  }
   var w=[1,.6,.36], num_=0, den=0;
   est.forEach(function(v,k){num_+=v*w[k];den+=w[k];});
   var e1=num_/den, step=/mancuerna/i.test(e.name)?1:2.5;
@@ -420,7 +425,7 @@ function learnedFor(e,curDate){
     var raw=e1/(1+(t.reps+rir)/30), kg=/mancuerna|estocada/i.test(e.name)?snapDb(raw):(/hip thrust/i.test(e.name)?roundTo(raw,1.25):(/polea|camilla|pulldown|remo|extensi|curl femoral|isquio|prensa|m[aá]quina|jal[oó]n|pec/i.test(e.name)?roundTo(raw,5):roundTo(raw,step)));
     return kg>0?kg:0;
   });
-  return {kgs:kgs,n:est.length};
+  return {kgs:kgs,n:est.length,fromOrm:fromOrm};
 }
 
 /* ================= graficos ================= */
@@ -476,14 +481,14 @@ function skipsHTML(e){
   if(!list.length) return '';
   list.sort(function(a,b){return a.date<b.date?-1:1;});
   return '<h2>Salteado</h2>'+list.map(function(x){
-    return '<div class="bw-row"><div><b>Semana '+(x.wi+1)+'</b><div class="fine" style="margin:3px 0 0">'+(x.why?esc(x.why):'Sin motivo escrito')+'</div></div><span>'+dmyFull(x.date)+'</span></div>';
+    return '<div class="bw-row"><div><b>'+wlabel(x.wi)+'</b><div class="fine" style="margin:3px 0 0">'+(x.why?esc(x.why):'Sin motivo escrito')+'</div></div><span>'+dmyFull(x.date)+'</span></div>';
   }).join('');
 }
 function sessionsListHTML(e){
   var list=sessionsOf(nk(e));
   if(!list.length) return '';
   return '<h2>Todas las veces que lo hiciste</h2>'+list.slice().reverse().map(function(x){
-    return '<div class="bw-row"><div><b>'+esc(x.day)+' · Semana '+(x.wi+1)+'</b><div class="fine" style="margin:3px 0 0">'+esc(x.detail)+'</div></div><span>'+dmyFull(x.date)+'</span></div>';
+    return '<div class="bw-row"><div><b>'+esc(x.day)+' · '+wlabel(x.wi)+'</b><div class="fine" style="margin:3px 0 0">'+esc(x.detail)+'</div></div><span>'+dmyFull(x.date)+'</span></div>';
   }).join('')+'<p class="fine">Cada serie se muestra como kg × reps.</p>';
 }
 function chartsHTML(e){return chartsCore(e)+sessionsListHTML(e)+skipsHTML(e);}
@@ -542,7 +547,7 @@ var TICK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 function vHome(){
   var wi=S.ui.week, w=S.routine[wi], p=weekProgress(wi), pct=p.total?Math.round((p.done+p.skip)/p.total*100):0;
   var todayName=DAYNAMES[new Date().getDay()];
-  var chips=S.routine.map(function(_,i){return '<button class="wk'+(i===wi?' on':'')+'" data-act="week" data-w="'+i+'">S'+(i+1)+'</button>';}).join('');
+  var chips=S.routine.map(function(w0,i){if(w0.hid) return ''; return '<button class="wk'+(i===wi?' on':'')+'" data-act="week" data-w="'+i+'">S'+(i+1)+'</button>';}).join('');
   var days=w.d.map(function(d,di){
     var rest=!d.ex.length;
     var tag=d.name===todayName?'<span class="tag">Hoy</span>':'';
@@ -590,7 +595,7 @@ function vEx(){
       var r=num(s.reps)>0?s.reps:(psets[i]?psets[i].reps:'');
       return (num(s.kg)>0?fmt(num(s.kg)):'–')+'×'+r;
     }).filter(Boolean);
-    prevTxt='<div class="last"><b>Última vez · Semana '+(prevS.wi+1)+' · '+dmyFull(prevS.date)+'</b>'+esc(parts.join('  ·  '))+'</div>';
+    prevTxt='<div class="last"><b>Última vez · '+wlabel(prevS.wi)+' · '+dmyFull(prevS.date)+'</b>'+esc(parts.join('  ·  '))+'</div>';
   }
   var chips=parseSpec(e.spec)?'<div class="chips">'+summary(e.spec).split(' · ').map(function(x){return '<span class="chip">'+esc(x)+'</span>';}).join('')+'</div>':'';
   var rows=sets.map(function(s,i){
@@ -616,7 +621,7 @@ function vEx(){
   var anySg=sets.some(function(x,i){return suggest(e,x)&&!num(L.sets[i].kg);});
   var anyBlank=anySg;
   var sgBar=(anySg&&anyBlank)?'<button class="btn ghost full" style="margin-bottom:10px" data-act="fill-suggest">Usar pesos sugeridos</button>':'';
-  var autoNote=(ln&&sets.some(function(x,i){return ln.kgs[i]&&!suggest(e,x);}))?'<p class="fine" style="margin:0 0 14px">Los pesos en gris los calculó la app con tus últimas '+ln.n+' sesiones de este ejercicio. Se guardan cuando tildás la serie o los cambiás. Es una estimación: ajustala según cómo te sientas.</p>':'';
+  var autoNote=(ln&&sets.some(function(x,i){return ln.kgs[i]&&!suggest(e,x);}))?'<p class="fine" style="margin:0 0 14px">Los pesos en gris los calculó la app con '+(ln.fromOrm?'tu 1RM cargado en Ajustes (y tus sesiones, si hay)':'tus últimas '+ln.n+' sesiones de este ejercicio')+'. Se guardan cuando tildás la serie o los cambiás. Es una estimación: ajustala según cómo te sientas.</p>':'';
   var setsBlock=sgBar+autoNote+'<div class="sethead"><span>#</span><span>Objetivo</span><span>Kg</span><span>'+(sets[0]&&sets[0].sec?'Seg':'Reps')+'</span><span></span></div>'+rows+ormBtn+
     '<label class="fl">Comentario</label>'+
     '<textarea class="in" data-f="note" placeholder="'+esc(prevL&&prevL.note?prevL.note:'Máquina, polea, agarre, altura del banco…')+'">'+esc(L.note)+'</textarea>'+copyBtn+
@@ -630,7 +635,7 @@ function vEx(){
     '<button class="btn ghost full" data-act="unskip">Quitar salteo</button></div>'+
     '<label class="fl">Fecha</label><input class="in left" type="date" data-f="date" value="'+esc(L.date)+'">';
   return '<div class="topbar"><button class="link" data-act="back">‹ '+esc(d.name)+'</button><span></span></div>'+
-    '<div class="eyebrow">Semana '+(ref.wi+1)+' · '+esc(d.name)+' · '+esc(d.focus)+'</div><h1>'+esc(e.name)+'</h1>'+chips+prevTxt+
+    '<div class="eyebrow">'+wlabel(ref.wi)+' · '+esc(d.name)+' · '+esc(d.focus)+'</div><h1>'+esc(e.name)+'</h1>'+chips+prevTxt+
     (L.skip?skipPanel:setsBlock)+
     '<h2>Progreso</h2><div id="charts">'+chartsHTML(e)+'</div>';
 }
@@ -662,8 +667,13 @@ function vSettings(){
     '<p class="fine">Con estos valores la app calcula los kg sugeridos cuando la rutina pide un porcentaje (por ejemplo 83% → peso a cargar). Podés actualizarlos cuando quieras.</p>'+
     '<h2>Copia de seguridad</h2><div class="row2"><button class="btn ghost" data-act="export">Exportar</button><button class="btn ghost" data-act="import">Importar</button></div>'+
     '<p class="fine">Tus datos se guardan solo en este celular. Exportá una copia cada tanto para no perder nada si borrás los datos del navegador o cambiás de teléfono.</p>'+
-    '<h2>Rutina</h2><button class="btn danger full" data-act="reset-routine">Restablecer rutina original</button>'+
-    '<p class="fine">Vuelve la rutina al estado inicial del PDF (con las correcciones). Tus registros de series se mantienen.</p>';
+    (S.routine.some(function(w){return w.hid;})?'':'<h2>Rutina de 4 días</h2>'+
+    '<p class="fine" style="margin-top:0">Saca el segundo día de empuje (miércoles) y pasa los vuelos laterales al lunes. Queda: lunes push, martes pull, viernes piernas y sábado torso.</p>'+
+    '<div class="setrow"><span>Desde la semana</span><select class="in" id="w4-from" style="max-width:170px;min-width:140px">'+[1,2,3,4,5].map(function(i){var cur=Math.min(Math.max(S.ui.week,1),5);return '<option value="'+i+'"'+(i===cur?' selected':'')+'>Semana '+(i+1)+'</option>';}).join('')+'</select></div>'+
+    '<button class="btn ghost full" data-act="apply-4d">Pasar a 4 días</button>'+
+    '<p class="fine">Las semanas anteriores y las que ya tengan registros en el miércoles no se tocan. Conviene exportar una copia antes.</p>')+
+    (S.routine.some(function(w){return w.hid;})?'':'<h2>Rutina</h2><button class="btn danger full" data-act="reset-routine">Restablecer rutina original</button>'+
+    '<p class="fine">Vuelve la rutina al estado inicial del PDF (con las correcciones). Tus registros de series se mantienen.</p>');
 }
 
 function render(){
@@ -769,6 +779,21 @@ document.addEventListener('click',function(ev){
   }
   else if(a==='del-body'){
     if(confirm('¿Borrar este registro de peso?')){S.body=S.body.filter(function(x){return x.d!==t.dataset.d;});save();render();}
+  }
+  else if(a==='apply-4d'){
+    var from=+(document.getElementById('w4-from')||{}).value||1, changed=[], skipped=[];
+    if(!confirm('¿Pasar la rutina a 4 días desde la Semana '+(from+1)+'? Se saca el miércoles y los vuelos laterales pasan al lunes.')) return;
+    for(var wi=from; wi<=5 && wi<S.routine.length; wi++){
+      var w=S.routine[wi], d0=w.d[0], d2=w.d[2];
+      if(!d0||!d2||d2.name!=='Miércoles'||!d2.ex.length) continue;
+      var pre='w'+wi+'d2e';
+      if(Object.keys(S.logs).some(function(id){return id.indexOf(pre)===0;})){skipped.push(wi+1);continue;}
+      var vl=d2.ex.filter(function(e){return /laterales/i.test(e.name);})[0];
+      if(vl&&!d0.ex.some(function(e){return /laterales/i.test(e.name);})) d0.ex.push({id:newId(),k:vl.k,name:vl.name,spec:vl.spec});
+      d2.ex=[]; d2.focus='Descanso'; changed.push(wi+1);
+    }
+    save(); render();
+    toast(changed.length?('Listo: semanas '+changed.join(', ')+(skipped.length?' · sin tocar '+skipped.join(', '):'')):(skipped.length?'Esas semanas ya tienen registros en el miércoles':'No había nada para cambiar'));
   }
   else if(a==='export'){doExport();}
   else if(a==='import'){$('#file').click();}
