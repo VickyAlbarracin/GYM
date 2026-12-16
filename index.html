@@ -130,6 +130,8 @@ svg.ch{width:100%;height:auto;display:block}
 /* ajustes */
 .setrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
 .setrow .in{width:96px}
+.wzrow{display:grid;grid-template-columns:128px 1fr;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.wzrow .in{width:100%}
 
 /* tab bar */
 .tabbar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.96);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
@@ -304,7 +306,7 @@ function summary(spec){
 
 /* ================= estado ================= */
 var LS='gymlog.v1';
-function fresh(){return {v:1,routine:buildRoutine(),logs:{},body:[],orm:{},ui:{week:0}};}
+function fresh(){return {v:1,routine:[],custom:true,logs:{},body:[],orm:{},ui:{week:0}};}
 function load(){
   var s=null;
   try{var raw=localStorage.getItem(LS); if(raw) s=JSON.parse(raw);}catch(e){}
@@ -549,7 +551,7 @@ function vHome(){
   var todayName=DAYNAMES[new Date().getDay()];
   var chips=S.routine.map(function(w0,i){if(w0.hid) return ''; return '<button class="wk'+(i===wi?' on':'')+'" data-act="week" data-w="'+i+'">S'+(i+1)+'</button>';}).join('');
   var days=w.d.map(function(d,di){
-    var rest=!d.ex.length;
+    var rest=!d.ex.length&&!S.custom;
     var tag=d.name===todayName?'<span class="tag">Hoy</span>':'';
     if(rest) return '<div class="daycard rest"><div><div class="t">'+esc(d.name)+tag+'</div><div class="s">'+esc(d.focus)+'</div></div></div>';
     var done=0;d.ex.forEach(function(e){var s=exStatus(e);if(s.skip||(s.total&&s.done===s.total))done++;});
@@ -557,9 +559,10 @@ function vHome(){
       '<div style="display:flex;align-items:center;gap:8px"><span class="count">'+done+'/'+d.ex.length+'</span>'+CHEV+'</div></button>';
   }).join('');
   return '<div class="topbar"><span></span></div>'+
-    '<div class="eyebrow">Programa Powerbuilding</div><h1>Semana '+(wi+1)+'</h1><p class="sub" style="margin-bottom:16px">'+esc(w.n)+'</p>'+
+    '<div class="eyebrow">'+(S.custom?'Mi rutina':'Programa Powerbuilding')+'</div><h1>Semana '+(wi+1)+'</h1><p class="sub" style="margin-bottom:16px">'+esc(w.n)+'</p>'+
     '<div class="weeks">'+chips+'</div>'+
     '<div class="bar"><i style="width:'+pct+'%"></i></div><div class="barlabel"><span>'+p.done+' de '+p.total+' completados'+(p.skip?' · '+p.skip+' salteado'+(p.skip>1?'s':''):'')+'</span><span>'+pct+'%</span></div>'+
+    ((S.custom&&!w.d.some(function(d){return d.ex.length;}))?'<p class="fine" style="margin:0 0 14px">Tocá un día para agregar sus ejercicios. Cuando termines una semana, andá a <b>Ajustes → Copiar semana</b> para repetirla en las demás.</p>':'')+
     days;
 }
 
@@ -576,8 +579,8 @@ function vDay(){
   }).join('');
   return '<div class="topbar"><button class="link" data-act="back">‹ Semana '+(S.ui.week+1)+'</button>'+
     '<button class="link muted" data-act="toggle-edit">'+(editing?'Listo':'Editar')+'</button></div>'+
-    '<div class="eyebrow">Semana '+(S.ui.week+1)+' · '+esc(w.n)+'</div><h1>'+esc(d.name)+'</h1><p class="sub">'+esc(d.focus)+'</p>'+
-    rows+(editing?'<button class="addrow" data-act="add-ex">+ Agregar ejercicio</button>':'');
+    '<div class="eyebrow">Semana '+(S.ui.week+1)+(w.n?' · '+esc(w.n):'')+'</div><h1>'+esc(d.name)+'</h1><p class="sub">'+esc(d.focus)+'</p>'+
+    rows+((editing||S.custom)?'<button class="addrow" data-act="add-ex">+ Agregar ejercicio</button>':'');
 }
 
 function vEx(){
@@ -665,19 +668,42 @@ function vSettings(){
     '<h2 style="margin-top:8px">Tus 1RM (kg)</h2>'+
     row('Sentadilla','sentadilla')+row('Press de banca','press-de-banca')+row('Peso muerto','peso-muerto')+row('Hip thrust','hip-thrust',true)+
     '<p class="fine">Con estos valores la app calcula los kg sugeridos cuando la rutina pide un porcentaje (por ejemplo 83% → peso a cargar). Podés actualizarlos cuando quieras.</p>'+
+    (S.custom?'<h2>Tu rutina</h2><p class="fine" style="margin-top:0">Armá una semana completa y repetila en las demás. Las semanas que ya tengan registros no se tocan.</p>'+
+    '<div class="setrow"><span>Copiar la semana</span><select class="in" id="cw-from" style="max-width:170px;min-width:140px">'+S.routine.map(function(w0,i){return w0.hid?'':'<option value="'+i+'"'+(i===S.ui.week?' selected':'')+'>Semana '+(i+1)+'</option>';}).join('')+'</select></div>'+
+    '<button class="btn ghost full" data-act="copy-week">Copiar a las demás semanas</button>'+
+    '<button class="btn ghost full" style="margin-top:10px" data-act="add-week">+ Agregar una semana al final</button>':'')+
     '<h2>Copia de seguridad</h2><div class="row2"><button class="btn ghost" data-act="export">Exportar</button><button class="btn ghost" data-act="import">Importar</button></div>'+
     '<p class="fine">Tus datos se guardan solo en este celular. Exportá una copia cada tanto para no perder nada si borrás los datos del navegador o cambiás de teléfono.</p>'+
-    (S.routine.some(function(w){return w.hid;})?'':'<h2>Rutina de 4 días</h2>'+
+    ((S.custom||S.routine.some(function(w){return w.hid;}))?'':'<h2>Rutina de 4 días</h2>'+
     '<p class="fine" style="margin-top:0">Saca el segundo día de empuje (miércoles) y pasa los vuelos laterales al lunes. Queda: lunes push, martes pull, viernes piernas y sábado torso.</p>'+
     '<div class="setrow"><span>Desde la semana</span><select class="in" id="w4-from" style="max-width:170px;min-width:140px">'+[1,2,3,4,5].map(function(i){var cur=Math.min(Math.max(S.ui.week,1),5);return '<option value="'+i+'"'+(i===cur?' selected':'')+'>Semana '+(i+1)+'</option>';}).join('')+'</select></div>'+
     '<button class="btn ghost full" data-act="apply-4d">Pasar a 4 días</button>'+
     '<p class="fine">Las semanas anteriores y las que ya tengan registros en el miércoles no se tocan. Conviene exportar una copia antes.</p>')+
-    (S.routine.some(function(w){return w.hid;})?'':'<h2>Rutina</h2><button class="btn danger full" data-act="reset-routine">Restablecer rutina original</button>'+
+    ((S.custom||S.routine.some(function(w){return w.hid;}))?'':'<h2>Rutina</h2><button class="btn danger full" data-act="reset-routine">Restablecer rutina original</button>'+
     '<p class="fine">Vuelve la rutina al estado inicial del PDF (con las correcciones). Tus registros de series se mantienen.</p>');
 }
 
+var WD=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
+function vWelcome(){
+  var rows=WD.map(function(n,i){var on=(i===0||i===2||i===4);
+    return '<div class="wzrow"><label class="check" style="margin:0"><input type="checkbox" class="wz-day" data-i="'+i+'"'+(on?' checked':'')+'> '+n+'</label>'+
+      '<input class="in left wz-focus" data-i="'+i+'" placeholder="Foco (ej: Piernas)"></div>';}).join('');
+  var opts=''; for(var k=1;k<=16;k++) opts+='<option value="'+k+'"'+(k===8?' selected':'')+'>'+k+(k===1?' semana':' semanas')+'</option>';
+  return '<div class="topbar"><span></span></div><div class="eyebrow">Bienvenida</div><h1>Armá tu rutina</h1>'+
+    '<p class="sub" style="margin-bottom:18px">Tus datos se guardan solo en este celular y son solo tuyos.</p>'+
+    '<h2 style="margin-top:8px">Opción 1 · Armarla acá</h2>'+
+    '<div class="setrow"><span>Duración</span><select class="in" id="wz-weeks" style="max-width:170px;min-width:140px">'+opts+'</select></div>'+
+    '<p class="fine" style="margin:10px 0 6px">Elegí los días en que entrenás y, si querés, qué trabajás cada uno.</p>'+rows+
+    '<button class="btn full" style="margin-top:16px" data-act="wz-create">Crear rutina</button>'+
+    '<p class="fine">Después entrás a cada día y agregás los ejercicios. Cuando tengas la primera semana lista, la copiás al resto desde Ajustes.</p>'+
+    '<h2>Opción 2 · Importar un archivo</h2>'+
+    '<p class="fine" style="margin-top:0">Si tenés tu rutina en un PDF, mandásela a quien te pasó la app: te devuelve un archivo para cargarlo acá.</p>'+
+    '<button class="btn ghost full" data-act="import">Importar archivo</button>';
+}
+function copyDays(days){return days.map(function(d){return {name:d.name,focus:d.focus,ex:d.ex.map(function(e){return {id:newId(),k:e.k,name:e.name,spec:e.spec};})};});}
 function render(){
   var html;
+  if(!S.routine.length){app.innerHTML=vWelcome();return;}
   if(nav.tab==='train'){html=nav.view==='home'?vHome():(nav.view==='day'?vDay():vEx());}
   else if(nav.tab==='body') html=vBody(); else html=vSettings();
   app.innerHTML=html+tabbar();
@@ -795,6 +821,33 @@ document.addEventListener('click',function(ev){
     save(); render();
     toast(changed.length?('Listo: semanas '+changed.join(', ')+(skipped.length?' · sin tocar '+skipped.join(', '):'')):(skipped.length?'Esas semanas ya tienen registros en el miércoles':'No había nada para cambiar'));
   }
+  else if(a==='wz-create'){
+    var nW=+($('#wz-weeks')||{}).value||8, dl=[];
+    document.querySelectorAll('.wz-day').forEach(function(c){
+      if(c.checked){var i=+c.dataset.i, f=document.querySelector('.wz-focus[data-i="'+i+'"]').value.trim(); dl.push({name:WD[i],focus:f||'Entrenamiento',ex:[]});}
+    });
+    if(!dl.length){toast('Elegí al menos un día');return;}
+    S.routine=[]; for(var k=0;k<nW;k++) S.routine.push({n:'',d:copyDays(dl)});
+    S.custom=true; S.ui.week=0; save(); nav={tab:'train',view:'home'}; history.replaceState(nav,''); render(); toast('Rutina creada');
+  }
+  else if(a==='copy-week'){
+    var src=+($('#cw-from')||{}).value, sw=S.routine[src], okW=[], noW=[];
+    if(!sw) return;
+    if(!confirm('¿Copiar la Semana '+(src+1)+' a las demás semanas? Se reemplazan sus ejercicios (las que ya tengan registros no se tocan).')) return;
+    S.routine.forEach(function(w,wi){
+      if(wi===src||w.hid) return;
+      var used=w.d.some(function(d){return d.ex.some(function(e){return S.logs[e.id];});});
+      if(used){noW.push(wi+1);return;}
+      w.d=copyDays(sw.d); okW.push(wi+1);
+    });
+    save(); render();
+    toast(okW.length?('Copiada a '+okW.length+' semana'+(okW.length>1?'s':'')+(noW.length?' · sin tocar: '+noW.join(', '):'')):'No había semanas para actualizar');
+  }
+  else if(a==='add-week'){
+    var last=null; S.routine.forEach(function(w){if(!w.hid) last=w;});
+    if(!last) return;
+    S.routine.push({n:'',d:copyDays(last.d)}); save(); render(); toast('Semana '+S.routine.filter(function(w){return !w.hid;}).length+' agregada');
+  }
   else if(a==='export'){doExport();}
   else if(a==='import'){$('#file').click();}
   else if(a==='reset-routine'){
@@ -827,7 +880,7 @@ document.addEventListener('input',function(ev){
 
 /* ================= backup ================= */
 function doExport(){
-  var data=JSON.stringify({app:'gymlog',v:1,exported:today(),routine:S.routine,logs:S.logs,body:S.body,orm:S.orm},null,1);
+  var data=JSON.stringify({app:'gymlog',v:1,exported:today(),custom:S.custom||undefined,routine:S.routine,logs:S.logs,body:S.body,orm:S.orm},null,1);
   var name='gym-log-backup-'+today()+'.json';
   var file=null;
   try{file=new File([data],name,{type:'application/json'});}catch(e){}
@@ -849,7 +902,7 @@ $('#file').addEventListener('change',function(ev){
       if(!d||(typeof d!=='object')) throw 0;
       if(d.routine&&!Array.isArray(d.routine)) throw 0;
       if(!confirm('Importar esta copia reemplaza los datos actuales que estén en el archivo. ¿Continuar?')) return;
-      if(d.routine) S.routine=d.routine;
+      if(d.routine){S.routine=d.routine; S.custom=!!d.custom;}
       if(d.logs) S.logs=d.logs;
       if(d.body) S.body=d.body;
       if(d.orm) S.orm=d.orm;
